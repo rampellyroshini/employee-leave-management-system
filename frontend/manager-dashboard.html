@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manager Dashboard | ELMS Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="css/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-content">
+      <div id="topbarMount"></div>
+      <main class="page-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+          <div>
+            <h4 class="fw-bold mb-1" id="welcomeText">Team Overview</h4>
+            <p class="text-muted mb-0 small">Review pending requests from your direct reports and monitor team availability.</p>
+          </div>
+          <div class="d-flex gap-2">
+            <a href="leave-list.html" class="btn btn-primary fw-semibold">
+              <i class="bi bi-check2-square me-1"></i> Review Requests
+            </a>
+            <a href="calendar.html" class="btn btn-outline-secondary">
+              <i class="bi bi-calendar3 me-1"></i> Team Calendar
+            </a>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-4" id="statsRow"></div>
+
+        <div class="panel mb-4">
+          <div class="panel-header">
+            <h6 class="mb-0 fw-bold">Pending Team Approvals</h6>
+            <a href="leave-list.html" class="btn btn-outline-primary btn-sm">Manage All</a>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Leave Type</th>
+                  <th>Dates</th>
+                  <th>Days</th>
+                  <th>Reason</th>
+                  <th class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody id="pendingBody">
+                <tr><td colspan="6" class="text-center text-muted py-4">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <h6 class="fw-bold text-uppercase text-muted small mb-3">My Personal Leave Balance</h6>
+        <div class="row g-3" id="balanceCards"></div>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/leave.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script>
+    const user = window.ELMS_LAYOUT.render("Manager Dashboard", "manager-dashboard.html", ["MANAGER", "ADMIN"]);
+    async function loadManagerDashboard() {
+      try {
+        const [summary, pending] = await Promise.all([
+          window.ELMS_API.get("/dashboard/summary"),
+          window.ELMS_API.get("/leave-requests/pending"),
+        ]);
+        const { statCard } = window.ELMS_DASHBOARD;
+        document.getElementById("statsRow").innerHTML = [
+          statCard("Team Members", summary.totalEmployees, "bi-people", "bg-primary-subtle", "text-primary"),
+          statCard("Pending Approvals", summary.pendingRequests, "bi-hourglass-split", "bg-warning-subtle", "text-warning-emphasis"),
+          statCard("Approved Team Leaves", summary.approvedRequests, "bi-check-circle", "bg-success-subtle", "text-success"),
+          statCard("On Leave Today", summary.onLeaveToday, "bi-person-dash", "bg-info-subtle", "text-info-emphasis"),
+        ].join("");
+
+        const tbody = document.getElementById("pendingBody");
+        const { escapeHtml, formatDate } = window.ELMS_API;
+        if (!pending.length) {
+          tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4"><i class="bi bi-check2-all text-success me-1"></i>All caught up! No pending requests.</td></tr>`;
+        } else {
+          tbody.innerHTML = pending
+            .map(
+              (r) => `
+              <tr>
+                <td><div class="fw-semibold">${escapeHtml(r.employeeName)}</div><div class="small text-muted">${escapeHtml(r.departmentName || r.employeeCode)}</div></td>
+                <td><span class="badge bg-light text-dark border">${escapeHtml(r.leaveTypeCode)}</span></td>
+                <td>${formatDate(r.fromDate)} – ${formatDate(r.toDate)}</td>
+                <td class="fw-semibold">${r.totalDays}</td>
+                <td class="small text-muted text-truncate" style="max-width:220px;">${escapeHtml(r.reason)}</td>
+                <td class="text-end text-nowrap">
+                  <button class="btn btn-success btn-sm me-1" onclick="quickApprove(${r.id})"><i class="bi bi-check-lg"></i> Approve</button>
+                  <button class="btn btn-outline-danger btn-sm" onclick="quickReject(${r.id})"><i class="bi bi-x-lg"></i> Reject</button>
+                </td>
+              </tr>`
+            )
+            .join("");
+        }
+
+        window.ELMS_LEAVE.renderBalanceCards(summary.myBalances, "balanceCards");
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    async function quickApprove(id) {
+      try {
+        await window.ELMS_API.put(`/leave-requests/${id}/approve`, { comment: "Approved" });
+        window.ELMS_API.showToast("Leave request approved!");
+        loadManagerDashboard();
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    async function quickReject(id) {
+      const comment = prompt("Please enter a reason for rejecting this leave request:");
+      if (!comment || !comment.trim()) return;
+      try {
+        await window.ELMS_API.put(`/leave-requests/${id}/reject`, { comment: comment.trim() });
+        window.ELMS_API.showToast("Leave request rejected.", "warning");
+        loadManagerDashboard();
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    if (user) {
+      document.getElementById("welcomeText").textContent = `Welcome, ${user.fullName}`;
+      loadManagerDashboard();
+    }
+  </script>
+</body>
+</html>

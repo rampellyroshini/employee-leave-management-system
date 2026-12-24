@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leave Types | ELMS Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="css/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-content">
+      <div id="topbarMount"></div>
+      <main class="page-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <p class="text-muted small mb-0">Configure leave types, annual entitlements, and paid/unpaid rules in the database.</p>
+          <button class="btn btn-primary btn-sm fw-semibold" id="addTypeBtn">
+            <i class="bi bi-plus-lg me-1"></i> Add Leave Type
+          </button>
+        </div>
+
+        <div class="panel">
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Name</th>
+                  <th>Description</th>
+                  <th>Annual Entitlement</th>
+                  <th>Paid / Unpaid</th>
+                  <th>Status</th>
+                  <th class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody id="typeBody">
+                <tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal fade" id="typeModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="typeForm">
+          <div class="modal-header">
+            <h6 class="modal-title fw-bold" id="typeModalTitle">Add Leave Type</h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="typeId" />
+            <div class="row g-3">
+              <div class="col-sm-4">
+                <label class="form-label small fw-semibold">Code</label>
+                <input type="text" class="form-control text-uppercase" id="typeCode" maxlength="15" placeholder="CL" required />
+              </div>
+              <div class="col-sm-8">
+                <label class="form-label small fw-semibold">Name</label>
+                <input type="text" class="form-control" id="typeName" placeholder="Casual Leave" required />
+              </div>
+              <div class="col-12">
+                <label class="form-label small fw-semibold">Description</label>
+                <textarea class="form-control" id="typeDesc" rows="2"></textarea>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small fw-semibold">Annual Entitlement (Days)</label>
+                <input type="number" class="form-control" id="typeEntitlement" min="0" value="12" required />
+              </div>
+              <div class="col-sm-6 d-flex align-items-end">
+                <div class="form-check form-switch mb-2">
+                  <input class="form-check-input" type="checkbox" id="typePaid" checked />
+                  <label class="form-check-label small fw-semibold" for="typePaid">Paid Leave</label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm fw-semibold">Save Policy</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/layout.js"></script>
+  <script>
+    const user = window.ELMS_LAYOUT.render("Leave Types", "leave-types.html", ["ADMIN"]);
+    const typeModal = new bootstrap.Modal(document.getElementById("typeModal"));
+    let typesCache = [];
+
+    async function loadTypes() {
+      const esc = window.ELMS_API.escapeHtml;
+      try {
+        typesCache = await window.ELMS_API.get("/leave-types");
+        document.getElementById("typeBody").innerHTML = typesCache
+          .map(
+            (t) => `
+            <tr>
+              <td><span class="badge bg-primary-subtle text-primary">${esc(t.code)}</span></td>
+              <td class="fw-semibold">${esc(t.name)}</td>
+              <td class="text-muted small">${esc(t.description || "—")}</td>
+              <td>${t.paid ? `${t.annualEntitlement} days/yr` : "—"}</td>
+              <td>${t.paid ? '<span class="badge badge-approved">PAID</span>' : '<span class="badge badge-cancelled">UNPAID</span>'}</td>
+              <td>${t.active ? '<span class="badge badge-approved">ACTIVE</span>' : '<span class="badge badge-cancelled">INACTIVE</span>'}</td>
+              <td class="text-end">
+                <button class="btn btn-outline-primary btn-sm" onclick="editType(${t.id})"><i class="bi bi-pencil"></i> Edit</button>
+              </td>
+            </tr>`
+          )
+          .join("");
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    document.getElementById("addTypeBtn").addEventListener("click", () => {
+      document.getElementById("typeModalTitle").textContent = "Add Leave Type";
+      document.getElementById("typeForm").reset();
+      document.getElementById("typeId").value = "";
+      document.getElementById("typePaid").checked = true;
+      typeModal.show();
+    });
+
+    function editType(id) {
+      const t = typesCache.find((x) => x.id === id);
+      if (!t) return;
+      document.getElementById("typeModalTitle").textContent = `Edit ${t.name}`;
+      document.getElementById("typeId").value = t.id;
+      document.getElementById("typeCode").value = t.code;
+      document.getElementById("typeName").value = t.name;
+      document.getElementById("typeDesc").value = t.description || "";
+      document.getElementById("typeEntitlement").value = t.annualEntitlement;
+      document.getElementById("typePaid").checked = t.paid;
+      typeModal.show();
+    }
+
+    document.getElementById("typeForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("typeId").value;
+      const payload = {
+        code: document.getElementById("typeCode").value.trim().toUpperCase(),
+        name: document.getElementById("typeName").value.trim(),
+        description: document.getElementById("typeDesc").value.trim() || null,
+        annualEntitlement: Number(document.getElementById("typeEntitlement").value) || 0,
+        paid: document.getElementById("typePaid").checked,
+        active: true,
+      };
+      try {
+        if (id) {
+          await window.ELMS_API.put(`/leave-types/${id}`, payload);
+          window.ELMS_API.showToast("Leave type updated.");
+        } else {
+          await window.ELMS_API.post("/leave-types", payload);
+          window.ELMS_API.showToast("Leave type created and balances initialized.");
+        }
+        typeModal.hide();
+        loadTypes();
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    });
+
+    if (user) loadTypes();
+  </script>
+</body>
+</html>

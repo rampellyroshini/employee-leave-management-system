@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leave Requests | ELMS Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="css/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-content">
+      <div id="topbarMount"></div>
+      <main class="page-body">
+        <div class="panel mb-3">
+          <div class="panel-body py-3">
+            <div class="row g-2 align-items-end">
+              <div class="col-md-3" id="viewScopeWrap">
+                <label class="form-label small fw-semibold mb-1">View</label>
+                <select class="form-select form-select-sm" id="viewScope">
+                  <option value="team">Team / All Requests</option>
+                  <option value="my">My Own Requests</option>
+                </select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small fw-semibold mb-1">Status</label>
+                <select class="form-select form-select-sm" id="statusFilter">
+                  <option value="">All Statuses</option>
+                  <option value="PENDING">PENDING</option>
+                  <option value="APPROVED">APPROVED</option>
+                  <option value="REJECTED">REJECTED</option>
+                  <option value="CANCELLED">CANCELLED</option>
+                </select>
+              </div>
+              <div class="col-md-3" id="searchWrap">
+                <label class="form-label small fw-semibold mb-1">Employee Search</label>
+                <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="Name or code..." />
+              </div>
+              <div class="col-md-2">
+                <button class="btn btn-primary btn-sm w-100" id="applyFilterBtn">
+                  <i class="bi bi-funnel me-1"></i> Filter
+                </button>
+              </div>
+              <div class="col-md-2 text-md-end">
+                <a href="apply-leave.html" class="btn btn-outline-primary btn-sm w-100">
+                  <i class="bi bi-plus-lg me-1"></i> New Request
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h6 class="mb-0 fw-bold" id="tableTitle">Leave Requests</h6>
+            <span class="badge bg-light text-dark border" id="countBadge">0 records</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Leave Type</th>
+                  <th>Dates</th>
+                  <th>Days</th>
+                  <th>Reason &amp; Comment</th>
+                  <th>Status</th>
+                  <th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="requestsBody">
+                <tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Decision Modal -->
+  <div class="modal fade" id="decisionModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h6 class="modal-title fw-bold" id="decisionModalTitle">Decision</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted mb-2" id="decisionSummary"></p>
+          <label class="form-label small fw-semibold" for="decisionComment">Manager Comment</label>
+          <textarea class="form-control" id="decisionComment" rows="3" placeholder="Add a note for the employee..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-sm fw-semibold" id="confirmDecisionBtn">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/layout.js"></script>
+  <script>
+    const user = window.ELMS_LAYOUT.render("Leave Requests", "leave-list.html");
+    const isEmployeeOnly = user && user.role === "EMPLOYEE";
+    if (isEmployeeOnly) {
+      document.getElementById("viewScopeWrap").classList.add("d-none");
+      document.getElementById("searchWrap").classList.add("d-none");
+      document.getElementById("tableTitle").textContent = "My Leave Requests";
+    }
+
+    let pendingDecision = { id: null, action: null };
+    const decisionModal = new bootstrap.Modal(document.getElementById("decisionModal"));
+
+    async function loadRequests() {
+      const scope = isEmployeeOnly ? "my" : document.getElementById("viewScope").value;
+      const status = document.getElementById("statusFilter").value;
+      const search = document.getElementById("searchInput").value.trim();
+
+      let path;
+      if (scope === "my") {
+        path = status ? `/leave-requests/my?status=${encodeURIComponent(status)}` : "/leave-requests/my";
+      } else {
+        const params = new URLSearchParams();
+        if (status) params.set("status", status);
+        if (search) params.set("search", search);
+        path = `/leave-requests?${params.toString()}`;
+      }
+
+      const tbody = document.getElementById("requestsBody");
+      tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>`;
+
+      try {
+        const rows = await window.ELMS_API.get(path);
+        document.getElementById("countBadge").textContent = `${rows.length} record(s)`;
+        const { escapeHtml, formatDate, statusBadge } = window.ELMS_API;
+
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No leave requests match your filter.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows
+          .map((r) => {
+            const isOwn = r.employeeId === user.employeeId;
+            let actions = "";
+            if (r.status === "PENDING") {
+              if (isOwn) {
+                actions += `<button class="btn btn-outline-secondary btn-sm" onclick="cancelRequest(${r.id})">Cancel</button> `;
+              }
+              if (!isOwn && (user.role === "MANAGER" || user.role === "ADMIN")) {
+                actions += `
+                  <button class="btn btn-success btn-sm me-1" onclick="openDecision(${r.id}, 'approve', '${escapeHtml(r.employeeName).replace(/'/g, "\\'")}', '${r.totalDays}')">Approve</button>
+                  <button class="btn btn-outline-danger btn-sm" onclick="openDecision(${r.id}, 'reject', '${escapeHtml(r.employeeName).replace(/'/g, "\\'")}', '${r.totalDays}')">Reject</button>`;
+              }
+            } else {
+              actions = `<span class="small text-muted">${r.approvedByName ? "By " + escapeHtml(r.approvedByName) : "—"}</span>`;
+            }
+
+            return `
+              <tr>
+                <td>
+                  <div class="fw-semibold">${escapeHtml(r.employeeName)}</div>
+                  <div class="small text-muted">${escapeHtml(r.departmentName || r.employeeCode)}</div>
+                </td>
+                <td><span class="badge bg-light text-dark border">${escapeHtml(r.leaveTypeCode)}</span><div class="small text-muted">${escapeHtml(r.leaveTypeName)}</div></td>
+                <td class="text-nowrap">${formatDate(r.fromDate)}<br><span class="small text-muted">to ${formatDate(r.toDate)}</span></td>
+                <td class="fw-semibold">${r.totalDays}</td>
+                <td style="max-width:250px;">
+                  <div class="small">${escapeHtml(r.reason)}</div>
+                  ${r.managerComment ? `<div class="small text-primary mt-1"><i class="bi bi-chat-left-text me-1"></i>${escapeHtml(r.managerComment)}</div>` : ""}
+                </td>
+                <td>${statusBadge(r.status)}</td>
+                <td class="text-end text-nowrap">${actions}</td>
+              </tr>`;
+          })
+          .join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">${window.ELMS_API.escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    function openDecision(id, action, empName, days) {
+      pendingDecision = { id, action };
+      const title = action === "approve" ? "Approve Leave Request" : "Reject Leave Request";
+      document.getElementById("decisionModalTitle").textContent = title;
+      document.getElementById("decisionSummary").textContent =
+        `${action === "approve" ? "Approve" : "Reject"} ${days} day(s) request for ${empName}.` +
+        (action === "reject" ? " A comment is required when rejecting." : "");
+      document.getElementById("decisionComment").value = "";
+      const btn = document.getElementById("confirmDecisionBtn");
+      btn.className = `btn btn-sm fw-semibold ${action === "approve" ? "btn-success" : "btn-danger"}`;
+      btn.textContent = action === "approve" ? "Approve Request" : "Reject Request";
+      decisionModal.show();
+    }
+
+    document.getElementById("confirmDecisionBtn").addEventListener("click", async () => {
+      const comment = document.getElementById("decisionComment").value.trim();
+      if (pendingDecision.action === "reject" && !comment) {
+        window.ELMS_API.showToast("Please provide a rejection comment.", "warning");
+        return;
+      }
+      try {
+        await window.ELMS_API.put(`/leave-requests/${pendingDecision.id}/${pendingDecision.action}`, { comment });
+        decisionModal.hide();
+        window.ELMS_API.showToast(
+          pendingDecision.action === "approve" ? "Leave approved and balance updated." : "Leave request rejected.",
+          pendingDecision.action === "approve" ? "success" : "warning"
+        );
+        loadRequests();
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    });
+
+    async function cancelRequest(id) {
+      if (!confirm("Are you sure you want to cancel this pending leave request?")) return;
+      try {
+        await window.ELMS_API.put(`/leave-requests/${id}/cancel`);
+        window.ELMS_API.showToast("Leave request cancelled and pending balance released.", "info");
+        loadRequests();
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    document.getElementById("applyFilterBtn").addEventListener("click", loadRequests);
+    document.getElementById("viewScope").addEventListener("change", loadRequests);
+    if (user) loadRequests();
+  </script>
+</body>
+</html>

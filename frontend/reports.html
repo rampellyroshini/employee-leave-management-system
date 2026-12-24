@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports | ELMS Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="css/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-content">
+      <div id="topbarMount"></div>
+      <main class="page-body">
+        <div class="panel mb-3">
+          <div class="panel-body py-3">
+            <div class="row g-2 align-items-end">
+              <div class="col-md-2">
+                <label class="form-label small fw-semibold mb-1">From Date</label>
+                <input type="date" class="form-control form-control-sm" id="fromDate" />
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small fw-semibold mb-1">To Date</label>
+                <input type="date" class="form-control form-control-sm" id="toDate" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold mb-1">Department</label>
+                <select class="form-select form-select-sm" id="deptFilter">
+                  <option value="">All Departments</option>
+                </select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small fw-semibold mb-1">Status</label>
+                <select class="form-select form-select-sm" id="statusFilter">
+                  <option value="">All</option>
+                  <option value="PENDING">PENDING</option>
+                  <option value="APPROVED">APPROVED</option>
+                  <option value="REJECTED">REJECTED</option>
+                  <option value="CANCELLED">CANCELLED</option>
+                </select>
+              </div>
+              <div class="col-md-3 d-flex gap-2">
+                <button class="btn btn-primary btn-sm flex-fill" id="runBtn">
+                  <i class="bi bi-funnel me-1"></i> Generate
+                </button>
+                <button class="btn btn-outline-success btn-sm" id="exportBtn" title="Export CSV">
+                  <i class="bi bi-file-earmark-spreadsheet me-1"></i> CSV
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-4" id="reportStats"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h6 class="mb-0 fw-bold">Detailed Leave Records</h6>
+            <span class="badge bg-light text-dark border" id="reportCount">0 records</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Department</th>
+                  <th>Type</th>
+                  <th>Dates</th>
+                  <th>Days</th>
+                  <th>Status</th>
+                  <th>Approver</th>
+                </tr>
+              </thead>
+              <tbody id="reportBody">
+                <tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/leave.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script>
+    const user = window.ELMS_LAYOUT.render("Reports & Export", "reports.html", ["ADMIN", "MANAGER"]);
+    let currentRequests = [];
+
+    async function loadDepartments() {
+      const depts = await window.ELMS_API.get("/departments");
+      const sel = document.getElementById("deptFilter");
+      depts.forEach((d) => sel.add(new Option(d.name, d.id)));
+    }
+
+    async function runReport() {
+      const params = new URLSearchParams();
+      const from = document.getElementById("fromDate").value;
+      const to = document.getElementById("toDate").value;
+      const dept = document.getElementById("deptFilter").value;
+      const status = document.getElementById("statusFilter").value;
+      if (from) params.set("fromDate", from);
+      if (to) params.set("toDate", to);
+      if (dept) params.set("departmentId", dept);
+      if (status) params.set("status", status);
+
+      try {
+        const rep = await window.ELMS_API.get(`/reports/leaves?${params.toString()}`);
+        currentRequests = rep.requests;
+        const { statCard } = window.ELMS_DASHBOARD;
+        document.getElementById("reportStats").innerHTML = [
+          statCard("Total Requests", rep.totalRequests, "bi-list-check", "bg-primary-subtle", "text-primary"),
+          statCard("Approved Requests", rep.approvedCount, "bi-check-circle", "bg-success-subtle", "text-success"),
+          statCard("Pending Requests", rep.pendingCount, "bi-hourglass-split", "bg-warning-subtle", "text-warning-emphasis"),
+          statCard("Total Approved Days", rep.totalApprovedDays, "bi-calendar2-week", "bg-info-subtle", "text-info-emphasis"),
+        ].join("");
+
+        document.getElementById("reportCount").textContent = `${rep.requests.length} record(s)`;
+        const { escapeHtml, formatDate, statusBadge } = window.ELMS_API;
+        document.getElementById("reportBody").innerHTML = rep.requests.length
+          ? rep.requests
+              .map(
+                (r) => `
+                <tr>
+                  <td><div class="fw-semibold">${escapeHtml(r.employeeName)}</div><div class="small text-muted">${escapeHtml(r.employeeCode)}</div></td>
+                  <td>${escapeHtml(r.departmentName || "—")}</td>
+                  <td><span class="badge bg-light text-dark border">${escapeHtml(r.leaveTypeCode)}</span></td>
+                  <td class="text-nowrap">${formatDate(r.fromDate)} – ${formatDate(r.toDate)}</td>
+                  <td class="fw-semibold">${r.totalDays}</td>
+                  <td>${statusBadge(r.status)}</td>
+                  <td class="small text-muted">${escapeHtml(r.approvedByName || "—")}</td>
+                </tr>`
+              )
+              .join("")
+          : `<tr><td colspan="7" class="text-center text-muted py-4">No records match these filters.</td></tr>`;
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    document.getElementById("runBtn").addEventListener("click", runReport);
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      if (!currentRequests.length) {
+        window.ELMS_API.showToast("No records to export.", "warning");
+        return;
+      }
+      window.ELMS_LEAVE.exportRequestsCsv(currentRequests, `elms-leave-report-${new Date().toISOString().slice(0, 10)}.csv`);
+    });
+
+    if (user) {
+      loadDepartments().then(runReport);
+    }
+  </script>
+</body>
+</html>

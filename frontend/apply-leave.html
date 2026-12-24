@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apply Leave | ELMS Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="css/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-content">
+      <div id="topbarMount"></div>
+      <main class="page-body">
+        <div class="row g-4">
+          <div class="col-lg-7">
+            <div class="panel">
+              <div class="panel-header">
+                <h6 class="mb-0 fw-bold">Submit Leave Application</h6>
+              </div>
+              <div class="panel-body">
+                <div id="formAlert" class="alert d-none small py-2"></div>
+                <form id="applyForm">
+                  <div class="mb-3">
+                    <label class="form-label fw-semibold small" for="leaveTypeId">Leave Type</label>
+                    <select class="form-select" id="leaveTypeId" required>
+                      <option value="">Select leave type...</option>
+                    </select>
+                  </div>
+                  <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                      <label class="form-label fw-semibold small" for="fromDate">Start Date</label>
+                      <input type="date" class="form-control" id="fromDate" required />
+                    </div>
+                    <div class="col-sm-6">
+                      <label class="form-label fw-semibold small" for="toDate">End Date</label>
+                      <input type="date" class="form-control" id="toDate" required />
+                    </div>
+                  </div>
+
+                  <div id="daysPreview" class="alert alert-info py-2 small d-none"></div>
+
+                  <div class="mb-3">
+                    <label class="form-label fw-semibold small" for="reason">Reason for Leave</label>
+                    <textarea class="form-control" id="reason" rows="3" maxlength="500"
+                      placeholder="Briefly describe the reason for your leave request..." required></textarea>
+                  </div>
+                  <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary fw-semibold px-4" id="submitBtn">
+                      <i class="bi bi-send me-1"></i> Submit Request
+                    </button>
+                    <a href="leave-list.html" class="btn btn-outline-secondary">Cancel</a>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-lg-5">
+            <div class="panel">
+              <div class="panel-header">
+                <h6 class="mb-0 fw-bold">Your Available Balances</h6>
+              </div>
+              <div class="panel-body p-0">
+                <ul class="list-group list-group-flush" id="balanceSummaryList">
+                  <li class="list-group-item text-muted small py-3 text-center">Loading balances...</li>
+                </ul>
+              </div>
+            </div>
+            <div class="alert alert-light border small mt-3 mb-0">
+              <i class="bi bi-info-circle text-primary me-1"></i>
+              <strong>Policy notes:</strong> Weekends (Sat–Sun) and company holidays are automatically excluded from leave duration. Pending requests temporarily reserve paid leave days until approved or rejected.
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/layout.js"></script>
+  <script>
+    const user = window.ELMS_LAYOUT.render("Apply Leave", "apply-leave.html");
+    const esc = window.ELMS_API.escapeHtml;
+
+    async function loadFormData() {
+      try {
+        const [types, balances] = await Promise.all([
+          window.ELMS_API.get("/leave-types?activeOnly=true"),
+          window.ELMS_API.get("/leave-balances/my"),
+        ]);
+        const sel = document.getElementById("leaveTypeId");
+        types.forEach((t) => {
+          const opt = document.createElement("option");
+          opt.value = t.id;
+          opt.textContent = `${t.name} (${t.code})${t.paid ? "" : " — Unpaid"}`;
+          sel.appendChild(opt);
+        });
+
+        const list = document.getElementById("balanceSummaryList");
+        list.innerHTML = balances
+          .map(
+            (b) => `
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+              <div>
+                <div class="fw-semibold small">${esc(b.leaveTypeName)} <span class="text-muted">(${esc(b.leaveTypeCode)})</span></div>
+                <div class="text-muted" style="font-size:0.75rem;">
+                  ${b.paid ? `Used: ${b.usedDays} · Pending: ${b.pendingDays}` : "Unpaid (tracked separately)"}
+                </div>
+              </div>
+              <span class="badge ${b.paid ? "bg-primary-subtle text-primary" : "bg-secondary-subtle text-secondary"} fs-6">
+                ${b.paid ? `${b.availableDays} left` : `${b.usedDays} taken`}
+              </span>
+            </li>`
+          )
+          .join("");
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    async function updatePreview() {
+      const from = document.getElementById("fromDate").value;
+      const to = document.getElementById("toDate").value;
+      const box = document.getElementById("daysPreview");
+      if (!from || !to) {
+        box.classList.add("d-none");
+        return;
+      }
+      if (to < from) {
+        box.className = "alert alert-danger py-2 small";
+        box.textContent = "End date must be on or after start date.";
+        box.classList.remove("d-none");
+        return;
+      }
+      try {
+        const p = await window.ELMS_API.get(`/leave-requests/preview-days?fromDate=${from}&toDate=${to}`);
+        box.className = "alert alert-info py-2 small";
+        box.innerHTML = `<strong>${p.workingDays} working day(s)</strong> (${p.calendarDays} calendar day(s), ${p.weekendsExcluded} weekend day(s) &amp; ${p.holidaysExcluded} holiday(s) excluded).`;
+        box.classList.remove("d-none");
+      } catch (err) {
+        box.className = "alert alert-danger py-2 small";
+        box.textContent = err.message;
+        box.classList.remove("d-none");
+      }
+    }
+
+    document.getElementById("fromDate").addEventListener("change", updatePreview);
+    document.getElementById("toDate").addEventListener("change", updatePreview);
+
+    document.getElementById("applyForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById("formAlert");
+      const btn = document.getElementById("submitBtn");
+      alertEl.classList.add("d-none");
+
+      const payload = {
+        leaveTypeId: Number(document.getElementById("leaveTypeId").value),
+        fromDate: document.getElementById("fromDate").value,
+        toDate: document.getElementById("toDate").value,
+        reason: document.getElementById("reason").value.trim(),
+      };
+
+      btn.disabled = true;
+      btn.textContent = "Submitting...";
+      try {
+        await window.ELMS_API.post("/leave-requests", payload);
+        window.ELMS_API.showToast("Leave request submitted successfully!");
+        document.getElementById("applyForm").reset();
+        document.getElementById("daysPreview").classList.add("d-none");
+        loadFormData();
+      } catch (err) {
+        alertEl.className = "alert alert-danger small py-2";
+        alertEl.textContent = err.message;
+        alertEl.classList.remove("d-none");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-send me-1"></i> Submit Request';
+      }
+    });
+
+    if (user) loadFormData();
+  </script>
+</body>
+</html>

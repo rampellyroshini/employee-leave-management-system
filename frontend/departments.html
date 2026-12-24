@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Departments | ELMS Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="css/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-content">
+      <div id="topbarMount"></div>
+      <main class="page-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <p class="text-muted small mb-0">Manage organization departments and assign department managers.</p>
+          <button class="btn btn-primary btn-sm fw-semibold" id="addDeptBtn">
+            <i class="bi bi-plus-lg me-1"></i> Add Department
+          </button>
+        </div>
+
+        <div class="panel">
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Description</th>
+                  <th>Department Head</th>
+                  <th>Employees</th>
+                  <th>Status</th>
+                  <th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="deptBody">
+                <tr><td colspan="6" class="text-center text-muted py-4">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal fade" id="deptModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="deptForm">
+          <div class="modal-header">
+            <h6 class="modal-title fw-bold" id="deptModalTitle">Add Department</h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="deptId" />
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Department Name</label>
+              <input type="text" class="form-control" id="deptName" required />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Description</label>
+              <textarea class="form-control" id="deptDesc" rows="2"></textarea>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Department Manager</label>
+              <select class="form-select" id="deptManager">
+                <option value="">None</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm fw-semibold">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/layout.js"></script>
+  <script>
+    const user = window.ELMS_LAYOUT.render("Departments", "departments.html", ["ADMIN"]);
+    const deptModal = new bootstrap.Modal(document.getElementById("deptModal"));
+    let deptsCache = [];
+
+    async function loadData() {
+      const esc = window.ELMS_API.escapeHtml;
+      try {
+        const [depts, managers] = await Promise.all([
+          window.ELMS_API.get("/departments"),
+          window.ELMS_API.get("/employees/managers"),
+        ]);
+        deptsCache = depts;
+        const mgrSel = document.getElementById("deptManager");
+        mgrSel.innerHTML = `<option value="">None</option>`;
+        managers.forEach((m) => mgrSel.add(new Option(m.fullName, m.id)));
+
+        document.getElementById("deptBody").innerHTML = depts.length
+          ? depts
+              .map(
+                (d) => `
+                <tr>
+                  <td class="fw-semibold">${esc(d.name)}</td>
+                  <td class="text-muted small">${esc(d.description || "—")}</td>
+                  <td>${esc(d.managerName || "Unassigned")}</td>
+                  <td><span class="badge bg-light text-dark border">${d.employeeCount}</span></td>
+                  <td>${d.active ? '<span class="badge badge-approved">ACTIVE</span>' : '<span class="badge badge-cancelled">INACTIVE</span>'}</td>
+                  <td class="text-end">
+                    <button class="btn btn-outline-primary btn-sm me-1" onclick="editDept(${d.id})"><i class="bi bi-pencil"></i></button>
+                    ${d.active ? `<button class="btn btn-outline-danger btn-sm" onclick="deactivateDept(${d.id})"><i class="bi bi-archive"></i></button>` : ""}
+                  </td>
+                </tr>`
+              )
+              .join("")
+          : `<tr><td colspan="6" class="text-center text-muted py-4">No departments yet.</td></tr>`;
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    document.getElementById("addDeptBtn").addEventListener("click", () => {
+      document.getElementById("deptModalTitle").textContent = "Add Department";
+      document.getElementById("deptForm").reset();
+      document.getElementById("deptId").value = "";
+      deptModal.show();
+    });
+
+    function editDept(id) {
+      const d = deptsCache.find((x) => x.id === id);
+      if (!d) return;
+      document.getElementById("deptModalTitle").textContent = `Edit ${d.name}`;
+      document.getElementById("deptId").value = d.id;
+      document.getElementById("deptName").value = d.name;
+      document.getElementById("deptDesc").value = d.description || "";
+      document.getElementById("deptManager").value = d.managerEmployeeId || "";
+      deptModal.show();
+    }
+
+    document.getElementById("deptForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("deptId").value;
+      const payload = {
+        name: document.getElementById("deptName").value.trim(),
+        description: document.getElementById("deptDesc").value.trim() || null,
+        managerEmployeeId: document.getElementById("deptManager").value
+          ? Number(document.getElementById("deptManager").value)
+          : null,
+        active: true,
+      };
+      try {
+        if (id) {
+          await window.ELMS_API.put(`/departments/${id}`, payload);
+          window.ELMS_API.showToast("Department updated.");
+        } else {
+          await window.ELMS_API.post("/departments", payload);
+          window.ELMS_API.showToast("Department created.");
+        }
+        deptModal.hide();
+        loadData();
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    });
+
+    async function deactivateDept(id) {
+      if (!confirm("Deactivate this department?")) return;
+      try {
+        await window.ELMS_API.del(`/departments/${id}`);
+        window.ELMS_API.showToast("Department deactivated.", "info");
+        loadData();
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    if (user) loadData();
+  </script>
+</body>
+</html>

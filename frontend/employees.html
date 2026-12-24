@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Employees | ELMS Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="css/style.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-content">
+      <div id="topbarMount"></div>
+      <main class="page-body">
+        <div class="panel mb-3">
+          <div class="panel-body py-3">
+            <div class="row g-2 align-items-end">
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold mb-1">Search</label>
+                <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="Name, code, or email..." />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-semibold mb-1">Department</label>
+                <select class="form-select form-select-sm" id="deptFilter">
+                  <option value="">All Departments</option>
+                </select>
+              </div>
+              <div class="col-md-2">
+                <button class="btn btn-outline-primary btn-sm w-100" id="searchBtn">
+                  <i class="bi bi-search me-1"></i> Filter
+                </button>
+              </div>
+              <div class="col-md-3 text-md-end">
+                <button class="btn btn-primary btn-sm fw-semibold" id="addEmpBtn">
+                  <i class="bi bi-person-plus me-1"></i> Add Employee
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h6 class="mb-0 fw-bold">Employee Directory</h6>
+            <span class="badge bg-light text-dark border" id="empCount">0 employees</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Code</th>
+                  <th>Role</th>
+                  <th>Department</th>
+                  <th>Manager</th>
+                  <th>Status</th>
+                  <th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="empBody">
+                <tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Employee Modal -->
+  <div class="modal fade" id="empModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <form id="empForm">
+          <div class="modal-header">
+            <h6 class="modal-title fw-bold" id="empModalTitle">Add Employee</h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="empId" />
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Full Name</label>
+                <input type="text" class="form-control" id="empName" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Email</label>
+                <input type="email" class="form-control" id="empEmail" required />
+              </div>
+              <div class="col-md-6" id="passwordGroup">
+                <label class="form-label small fw-semibold">Temporary Password</label>
+                <input type="password" class="form-control" id="empPassword" minlength="6" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Role</label>
+                <select class="form-select" id="empRole" required>
+                  <option value="EMPLOYEE">EMPLOYEE</option>
+                  <option value="MANAGER">MANAGER</option>
+                  <option value="ADMIN">ADMIN</option>
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Department</label>
+                <select class="form-select" id="empDept">
+                  <option value="">None</option>
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Reporting Manager</label>
+                <select class="form-select" id="empManager">
+                  <option value="">None</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Job Title</label>
+                <input type="text" class="form-control" id="empTitle" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Phone</label>
+                <input type="text" class="form-control" id="empPhone" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Joining Date</label>
+                <input type="date" class="form-control" id="empJoining" />
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm fw-semibold">Save Employee</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/layout.js"></script>
+  <script>
+    const user = window.ELMS_LAYOUT.render("Employees", "employees.html", ["ADMIN"]);
+    const empModal = new bootstrap.Modal(document.getElementById("empModal"));
+    let employeesCache = [];
+
+    async function loadDropdowns() {
+      const [depts, managers] = await Promise.all([
+        window.ELMS_API.get("/departments"),
+        window.ELMS_API.get("/employees/managers"),
+      ]);
+      const deptFilter = document.getElementById("deptFilter");
+      const empDept = document.getElementById("empDept");
+      deptFilter.innerHTML = `<option value="">All Departments</option>`;
+      empDept.innerHTML = `<option value="">None</option>`;
+      depts.forEach((d) => {
+        deptFilter.add(new Option(d.name, d.id));
+        empDept.add(new Option(d.name, d.id));
+      });
+
+      const empManager = document.getElementById("empManager");
+      empManager.innerHTML = `<option value="">None</option>`;
+      managers.forEach((m) => empManager.add(new Option(`${m.fullName} (${m.role})`, m.id)));
+    }
+
+    async function loadEmployees() {
+      const search = document.getElementById("searchInput").value.trim();
+      const deptId = document.getElementById("deptFilter").value;
+      const params = new URLSearchParams();
+      if (search) params.set("search", search);
+      if (deptId) params.set("departmentId", deptId);
+      const esc = window.ELMS_API.escapeHtml;
+
+      try {
+        employeesCache = await window.ELMS_API.get(`/employees?${params.toString()}`);
+        document.getElementById("empCount").textContent = `${employeesCache.length} employee(s)`;
+        const tbody = document.getElementById("empBody");
+        if (!employeesCache.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No employees found.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = employeesCache
+          .map(
+            (e) => `
+            <tr>
+              <td><div class="fw-semibold">${escapeHtmlSafe(e.fullName)}</div><div class="small text-muted">${escapeHtmlSafe(e.email)}</div></td>
+              <td><code>${escapeHtmlSafe(e.employeeCode)}</code></td>
+              <td><span class="badge bg-light text-dark border">${escapeHtmlSafe(e.role)}</span></td>
+              <td>${escapeHtmlSafe(e.departmentName || "—")}</td>
+              <td>${escapeHtmlSafe(e.managerName || "—")}</td>
+              <td>${e.active ? '<span class="badge badge-approved">ACTIVE</span>' : '<span class="badge badge-cancelled">INACTIVE</span>'}</td>
+              <td class="text-end text-nowrap">
+                <button class="btn btn-outline-primary btn-sm me-1" onclick="editEmp(${e.id})"><i class="bi bi-pencil"></i></button>
+                ${e.active ? `<button class="btn btn-outline-danger btn-sm" onclick="deactivateEmp(${e.id})" title="Deactivate"><i class="bi bi-person-x"></i></button>` : ""}
+              </td>
+            </tr>`
+          )
+          .join("");
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    function escapeHtmlSafe(v) { return window.ELMS_API.escapeHtml(v); }
+
+    document.getElementById("addEmpBtn").addEventListener("click", () => {
+      document.getElementById("empModalTitle").textContent = "Add Employee";
+      document.getElementById("empForm").reset();
+      document.getElementById("empId").value = "";
+      document.getElementById("empEmail").disabled = false;
+      document.getElementById("passwordGroup").classList.remove("d-none");
+      document.getElementById("empPassword").required = true;
+      document.getElementById("empJoining").value = new Date().toISOString().slice(0, 10);
+      empModal.show();
+    });
+
+    function editEmp(id) {
+      const e = employeesCache.find((x) => x.id === id);
+      if (!e) return;
+      document.getElementById("empModalTitle").textContent = `Edit ${e.fullName}`;
+      document.getElementById("empId").value = e.id;
+      document.getElementById("empName").value = e.fullName;
+      document.getElementById("empEmail").value = e.email;
+      document.getElementById("empEmail").disabled = true;
+      document.getElementById("passwordGroup").classList.add("d-none");
+      document.getElementById("empPassword").required = false;
+      document.getElementById("empRole").value = e.role;
+      document.getElementById("empDept").value = e.departmentId || "";
+      document.getElementById("empManager").value = e.managerId || "";
+      document.getElementById("empTitle").value = e.jobTitle || "";
+      document.getElementById("empPhone").value = e.phone || "";
+      document.getElementById("empJoining").value = e.joiningDate || "";
+      empModal.show();
+    }
+
+    document.getElementById("empForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("empId").value;
+      const base = {
+        fullName: document.getElementById("empName").value.trim(),
+        role: document.getElementById("empRole").value,
+        phone: document.getElementById("empPhone").value.trim() || null,
+        jobTitle: document.getElementById("empTitle").value.trim() || null,
+        departmentId: document.getElementById("empDept").value ? Number(document.getElementById("empDept").value) : null,
+        managerId: document.getElementById("empManager").value ? Number(document.getElementById("empManager").value) : null,
+        joiningDate: document.getElementById("empJoining").value || null,
+      };
+      try {
+        if (id) {
+          await window.ELMS_API.put(`/employees/${id}`, { ...base, active: true });
+          window.ELMS_API.showToast("Employee updated successfully.");
+        } else {
+          await window.ELMS_API.post("/employees", {
+            ...base,
+            email: document.getElementById("empEmail").value.trim(),
+            password: document.getElementById("empPassword").value,
+          });
+          window.ELMS_API.showToast("Employee created successfully.");
+        }
+        empModal.hide();
+        await loadDropdowns();
+        await loadEmployees();
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    });
+
+    async function deactivateEmp(id) {
+      if (!confirm("Deactivate this employee? Their historical leave records will be preserved.")) return;
+      try {
+        await window.ELMS_API.del(`/employees/${id}`);
+        window.ELMS_API.showToast("Employee deactivated.", "info");
+        loadEmployees();
+      } catch (err) {
+        window.ELMS_API.showToast(err.message, "danger");
+      }
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", loadEmployees);
+    if (user) {
+      loadDropdowns().then(loadEmployees);
+    }
+  </script>
+</body>
+</html>

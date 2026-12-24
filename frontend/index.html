@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Employee Leave Management System</title>
+  <script src="js/auth.js"></script>
+  <script>
+    const user = window.ELMS_AUTH.getUser();
+    const token = window.ELMS_AUTH.getToken();
+    if (token && user) {
+      window.location.replace(window.ELMS_AUTH.dashboardForRole(user.role));
+    } else {
+      window.location.replace("login.html");
+    }
+  </script>
+</head>
+<body></body>
+</html>

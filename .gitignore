@@ -1,0 +1,26 @@
+# Compiled output
+backend/target/
+*.class
+*.jar
+*.war
+
+# Logs & local environment
+*.log
+.env
+.env.*
+backend/src/main/resources/application-local.properties
+local.settings.json
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+.DS_Store
+Thumbs.db
+
+# Node / frontend tooling (if ever added)
+node_modules/
+dist/
