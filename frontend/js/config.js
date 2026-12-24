@@ -7,7 +7,7 @@
     window.location.hostname === "127.0.0.1" ||
     window.location.protocol === "file:";
 
-  const PROD_API_URL = "https://employee-leave-api.azurewebsites.net/api";
+  const PROD_API_URL = "https://employee-leave-api-roshini-cyh2egcbd2h3e8f2.swedencentral-01.azurewebsites.net/api";
 
   window.ELMS_CONFIG = {
     API_BASE_URL: isLocal ? "http://localhost:8080/api" : PROD_API_URL,
