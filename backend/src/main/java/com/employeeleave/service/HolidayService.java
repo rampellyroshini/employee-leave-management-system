@@ -48,7 +48,7 @@ public class HolidayService {
         String region = (request.regionOrLocation() == null || request.regionOrLocation().isBlank())
                 ? "All Locations"
                 : request.regionOrLocation().trim();
-        if (holidayRepository.existsByHolidayDateAndRegionOrLocationIgnoreCase(request.holidayDate(), region)) {
+        if (holidayRepository.existsByHolidayDateAndRegion(request.holidayDate(), region)) {
             throw new BadRequestException("A holiday already exists for this date and location.");
         }
         Holiday holiday = new Holiday();
